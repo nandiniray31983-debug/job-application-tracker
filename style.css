@@ -73,6 +73,8 @@ body {
 .sidebar-footer strong, .sidebar-footer small { display: block; }
 .sidebar-footer strong { font-size: 13px; }
 .sidebar-footer small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+.sidebar-footer { position: relative; }
+.sidebar-logout { margin-left: auto; color: #aab6d1; text-decoration: none; font-size: 16px; }
 .mini-avatar {
     display: grid;
     width: 34px;
@@ -420,6 +422,57 @@ body {
 :root[data-theme="dark"] .applications-table th { background: #202939; }
 :root[data-theme="dark"] .applications-table td { border-bottom-color: #30394b; }
 :root[data-theme="dark"] .kanban-column { background: #141b29; }
+
+/* Professional navy SaaS sidebar */
+.sidebar {
+    background: #17243a;
+    border-right: 0;
+}
+.sidebar .brand,
+.sidebar .sidebar-footer strong,
+.sidebar .sidebar-footer { color: #fff; }
+.sidebar .brand > span:last-child span { color: #9da7ff; }
+.sidebar .brand-mark {
+    background: linear-gradient(135deg, #7d86f5, #5964df);
+}
+.sidebar .side-link { color: #aab6d1; }
+.sidebar .side-link:hover,
+.sidebar .side-link.active {
+    background: #263552;
+    color: #fff;
+}
+.sidebar .nav-icon { color: #b9c3dc; }
+.sidebar .sidebar-footer { border-top-color: rgba(255,255,255,.09); }
+.sidebar .sidebar-footer small { color: #8f9bb3; }
+.sidebar .mini-avatar { background: #313e58; color: #aebcff; }
+
+.auth-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+        radial-gradient(circle at top left, rgba(91,103,241,.14), transparent 32%),
+        var(--canvas);
+}
+.auth-card {
+    width: min(420px, 100%);
+    padding: 34px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 20px 50px rgba(31,40,65,.10);
+}
+.auth-brand { margin: 0 0 34px; }
+.auth-card h1 {
+    margin: 5px 0 24px;
+    font: 800 25px "Manrope", sans-serif;
+}
+.auth-card .form-label { color: #59647a; font-size: 12px; font-weight: 700; }
+.auth-card .form-control { min-height: 46px; border-radius: 9px; border-color: #dde3ec; }
+.auth-submit { min-height: 46px; font-weight: 700; }
+.auth-switch { margin: 18px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+.auth-switch a { color: var(--blue); font-weight: 700; text-decoration: none; }
 
 @media (max-width: 1100px) {
     .kanban-board { grid-template-columns: repeat(5, 230px); }

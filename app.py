@@ -1,5 +1,10 @@
 
 from flask import Flask, render_template, request, redirect, url_for, flash, Response
+from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from flask_wtf import FlaskForm
+from wtforms import StringField, PasswordField
+from wtforms.validators import DataRequired, Email, Length, EqualTo
+from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 import os
 import csv
@@ -12,7 +17,12 @@ app = Flask(
     static_folder=".",
     static_url_path=""
 )
-app.secret_key = "job_tracker_secret_key"
+app.secret_key = os.environ.get("JOBTRACK_SECRET_KEY", "dev-jobtrack-secret-change-in-production")
+app.config["WTF_CSRF_ENABLED"] = True
+
+login_manager = LoginManager(app)
+login_manager.login_view = "login"
+login_manager.login_message_category = "warning"
 
 DB_FOLDER = "database"
 DB_PATH = os.path.join(DB_FOLDER, "applications.db")
@@ -28,6 +38,28 @@ STATUSES = [
 ]
 
 
+class User(UserMixin):
+    def __init__(self, row):
+        self.id = row["id"]
+        self.name = row["name"]
+        self.email = row["email"]
+
+
+class LoginForm(FlaskForm):
+    email = StringField("Email", validators=[DataRequired(), Email()])
+    password = PasswordField("Password", validators=[DataRequired()])
+
+
+class RegisterForm(FlaskForm):
+    name = StringField("Name", validators=[DataRequired(), Length(min=2, max=80)])
+    email = StringField("Email", validators=[DataRequired(), Email()])
+    password = PasswordField("Password", validators=[DataRequired(), Length(min=6)])
+    confirm_password = PasswordField(
+        "Confirm password",
+        validators=[DataRequired(), EqualTo("password", message="Passwords must match.")]
+    )
+
+
 # Database connection
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -35,9 +67,30 @@ def get_db():
     return conn
 
 
+@login_manager.user_loader
+def load_user(user_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id, name, email FROM users WHERE id = ?",
+        (user_id,)
+    ).fetchone()
+    conn.close()
+    return User(row) if row else None
+
+
 # Create database table
 def init_db():
     conn = get_db()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS applications (
@@ -55,33 +108,106 @@ def init_db():
         )
     """)
 
+    application_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(applications)").fetchall()
+    }
+    if "user_id" not in application_columns:
+        conn.execute("ALTER TABLE applications ADD COLUMN user_id INTEGER")
+
     conn.commit()
     conn.close()
 
 
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("index"))
+
+    form = LoginForm()
+    if form.validate_on_submit():
+        conn = get_db()
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ?",
+            (form.email.data.strip().lower(),)
+        ).fetchone()
+        conn.close()
+        if row and check_password_hash(row["password_hash"], form.password.data):
+            login_user(User(row), remember=True)
+            next_page = request.args.get("next")
+            return redirect(next_page or url_for("index"))
+        flash("Invalid email or password.", "danger")
+
+    return render_template("login.html", form=form)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for("index"))
+
+    form = RegisterForm()
+    if form.validate_on_submit():
+        email = form.email.data.strip().lower()
+        conn = get_db()
+        existing = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if existing:
+            conn.close()
+            flash("An account with that email already exists.", "danger")
+        else:
+            cursor = conn.execute(
+                "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                (form.name.data.strip(), email, generate_password_hash(form.password.data))
+            )
+            user_id = cursor.lastrowid
+            conn.execute(
+                "UPDATE applications SET user_id = ? WHERE user_id IS NULL",
+                (user_id,)
+            )
+            conn.commit()
+            conn.close()
+            login_user(load_user(str(user_id)))
+            flash("Your account is ready.", "success")
+            return redirect(url_for("index"))
+
+    return render_template("register.html", form=form)
+
+
+@app.route("/logout")
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("login"))
+
+
 # Dashboard
 @app.route("/")
+@login_required
 def index():
     conn = get_db()
 
     applications = conn.execute("""
         SELECT * FROM applications
+        WHERE user_id = ?
         ORDER BY id DESC
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
 
     total = conn.execute(
-        "SELECT COUNT(*) FROM applications"
+        "SELECT COUNT(*) FROM applications WHERE user_id = ?",
+        (current_user.id,)
     ).fetchone()[0]
 
     stats = {}
     for status in STATUSES:
         stats[status] = conn.execute(
-            "SELECT COUNT(*) FROM applications WHERE status = ?",
-            (status,)
+            "SELECT COUNT(*) FROM applications WHERE status = ? AND user_id = ?",
+            (status, current_user.id)
         ).fetchone()[0]
 
     interview_scheduled = conn.execute(
-        "SELECT COUNT(*) FROM applications WHERE status = 'Interview'"
+        "SELECT COUNT(*) FROM applications WHERE status = 'Interview' AND user_id = ?",
+        (current_user.id,)
     ).fetchone()[0]
     success_rate = round((stats["Selected"] / total * 100), 1) if total else 0
 
@@ -92,8 +218,9 @@ def index():
         WHERE follow_up_date IS NOT NULL
         AND follow_up_date <= ?
         AND status NOT IN ('Selected', 'Rejected')
+        AND user_id = ?
         ORDER BY follow_up_date ASC
-    """, (today,)).fetchall()
+    """, (today, current_user.id)).fetchall()
 
     conn.close()
 
@@ -111,6 +238,7 @@ def index():
 
 # Add application
 @app.route("/add", methods=["GET", "POST"])
+@login_required
 def add_application():
 
     if request.method == "POST":
@@ -141,9 +269,9 @@ def add_application():
         conn.execute("""
             INSERT INTO applications
             (company, role, location, job_type, applied_date,
-             status, interview_date, follow_up_date, job_link, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, data)
+             status, interview_date, follow_up_date, job_link, notes, user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, data + (current_user.id,))
 
         conn.commit()
         conn.close()
@@ -160,12 +288,14 @@ def add_application():
 
 # Edit application
 @app.route("/edit/<int:id>", methods=["GET", "POST"])
+@login_required
 def edit_application(id):
 
     conn = get_db()
 
     application = conn.execute(
-        "SELECT * FROM applications WHERE id = ?", (id,)
+        "SELECT * FROM applications WHERE id = ? AND user_id = ?",
+        (id, current_user.id)
     ).fetchone()
 
     if application is None:
@@ -196,7 +326,7 @@ def edit_application(id):
             follow_up_date = ?,
             job_link = ?,
             notes = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
         """, (
             company,
             role,
@@ -208,7 +338,8 @@ def edit_application(id):
             request.form.get("follow_up_date", ""),
             request.form.get("job_link", "").strip(),
             request.form.get("notes", "").strip(),
-            id
+            id,
+            current_user.id
         ))
 
         conn.commit()
@@ -228,12 +359,14 @@ def edit_application(id):
 
 # Delete application
 @app.route("/delete/<int:id>", methods=["POST"])
+@login_required
 def delete_application(id):
 
     conn = get_db()
 
     conn.execute(
-        "DELETE FROM applications WHERE id = ?", (id,)
+        "DELETE FROM applications WHERE id = ? AND user_id = ?",
+        (id, current_user.id)
     )
 
     conn.commit()
@@ -245,11 +378,13 @@ def delete_application(id):
 
 # Kanban board
 @app.route("/kanban")
+@login_required
 def kanban():
     init_db()
     conn = get_db()
     applications = conn.execute(
-        "SELECT * FROM applications ORDER BY id DESC"
+        "SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC",
+        (current_user.id,)
     ).fetchall()
     conn.close()
     grouped = {status: [] for status in STATUSES}
@@ -260,6 +395,7 @@ def kanban():
 
 
 @app.route("/applications/<int:id>/status", methods=["POST"])
+@login_required
 def update_application_status(id):
     status = request.form.get("status") or (request.get_json(silent=True) or {}).get("status")
     if status not in STATUSES:
@@ -267,8 +403,8 @@ def update_application_status(id):
 
     conn = get_db()
     conn.execute(
-        "UPDATE applications SET status = ? WHERE id = ?",
-        (status, id)
+        "UPDATE applications SET status = ? WHERE id = ? AND user_id = ?",
+        (status, id, current_user.id)
     )
     conn.commit()
     conn.close()
@@ -281,19 +417,22 @@ def update_application_status(id):
 
 # Interview calendar
 @app.route("/calendar")
+@login_required
 def interview_calendar():
     init_db()
     conn = get_db()
     interviews = conn.execute("""
         SELECT * FROM applications
         WHERE interview_date IS NOT NULL AND interview_date != ''
+        AND user_id = ?
         ORDER BY interview_date ASC
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
     reminders = conn.execute("""
         SELECT * FROM applications
         WHERE follow_up_date IS NOT NULL AND follow_up_date != ''
+        AND user_id = ?
         ORDER BY follow_up_date ASC
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
     conn.close()
     return render_template(
         "calendar.html",
@@ -305,34 +444,40 @@ def interview_calendar():
 
 # Analytics
 @app.route("/analytics")
+@login_required
 def analytics():
     init_db()
     conn = get_db()
-    total = conn.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
+    total = conn.execute(
+        "SELECT COUNT(*) FROM applications WHERE user_id = ?",
+        (current_user.id,)
+    ).fetchone()[0]
     stats = {}
     for status in STATUSES:
         stats[status] = conn.execute(
-            "SELECT COUNT(*) FROM applications WHERE status = ?",
-            (status,)
+            "SELECT COUNT(*) FROM applications WHERE status = ? AND user_id = ?",
+            (status, current_user.id)
         ).fetchone()[0]
 
     monthly_rows = conn.execute("""
         SELECT substr(applied_date, 1, 7) AS month, COUNT(*) AS count
         FROM applications
         WHERE applied_date IS NOT NULL AND applied_date != ''
+        AND user_id = ?
         GROUP BY month
         ORDER BY month DESC
         LIMIT 12
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
     monthly = list(reversed(monthly_rows))
 
     company_rows = conn.execute("""
         SELECT company, COUNT(*) AS count
         FROM applications
+        WHERE user_id = ?
         GROUP BY company
         ORDER BY count DESC
         LIMIT 8
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
 
     selected = stats["Selected"]
     interview = stats["Interview"]
@@ -353,14 +498,16 @@ def analytics():
 
 # Reminders
 @app.route("/reminders")
+@login_required
 def reminders():
     init_db()
     conn = get_db()
     items = conn.execute("""
         SELECT * FROM applications
         WHERE follow_up_date IS NOT NULL AND follow_up_date != ''
+        AND user_id = ?
         ORDER BY follow_up_date ASC
-    """).fetchall()
+    """, (current_user.id,)).fetchall()
     conn.close()
     return render_template(
         "reminders.html",
@@ -371,11 +518,13 @@ def reminders():
 
 # CSV export
 @app.route("/export")
+@login_required
 def export_applications():
     init_db()
     conn = get_db()
     applications = conn.execute(
-        "SELECT * FROM applications ORDER BY id DESC"
+        "SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC",
+        (current_user.id,)
     ).fetchall()
     conn.close()
 
@@ -401,6 +550,7 @@ def export_applications():
 
 # Settings
 @app.route("/settings")
+@login_required
 def settings():
     return render_template("settings.html")
 
