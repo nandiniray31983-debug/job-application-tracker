@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Stay in control</p>
+        <h1>Reminders</h1>
+        <p>Never miss a follow-up opportunity.</p>
+    </div>
+</div>
+<section class="schedule-card reminder-page">
+    {% if reminders %}
+    <div class="reminder-list">
+        {% for item in reminders %}
+        <a class="reminder-item" href="{{ url_for('edit_application', id=item.id) }}">
+            <div class="company-avatar">{{ item.company[:1]|upper }}</div>
+            <div class="reminder-copy"><strong>{{ item.company }}</strong><span>{{ item.role }}</span></div>
+            <span class="reminder-badge {% if item.follow_up_date < today %}overdue{% else %}due-today{% endif %}">{% if item.follow_up_date < today %}Overdue{% else %}Scheduled{% endif %}</span>
+            <span class="reminder-date">{{ item.follow_up_date }}</span>
+            <span class="reminder-arrow">›</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-reminder"><span>✓</span><div><strong>You’re all caught up</strong><p>No follow-up reminders have been added.</p></div></div>
+    {% endif %}
+</section>
+{% endblock %}

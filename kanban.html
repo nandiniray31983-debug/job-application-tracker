@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Visual pipeline</p>
+        <h1>Kanban Board</h1>
+        <p>Drag applications between stages as they progress.</p>
+    </div>
+</div>
+
+<div class="kanban-board">
+    {% for status in statuses %}
+    <section class="kanban-column" data-status="{{ status }}">
+        <div class="kanban-heading">
+            <div><span class="kanban-dot status-{{ status|lower|replace(' ', '-') }}"></span><strong>{{ status }}</strong></div>
+            <span>{{ grouped[status]|length }}</span>
+        </div>
+        <div class="kanban-list" data-status="{{ status }}">
+            {% for item in grouped[status] %}
+            <article class="kanban-card" draggable="true" data-id="{{ item.id }}">
+                <div class="kanban-card-top">
+                    <span class="company-avatar">{{ item.company[:1]|upper }}</span>
+                    {% if item.job_link %}
+                    <a href="{{ item.job_link }}" target="_blank" rel="noopener" title="Open job link">↗</a>
+                    {% endif %}
+                </div>
+                <strong>{{ item.company }}</strong>
+                <p>{{ item.role }}</p>
+                {% if item.location %}<small>⌖ {{ item.location }}</small>{% endif %}
+                {% if item.interview_date %}<small>◷ {{ item.interview_date }}</small>{% endif %}
+                <a class="kanban-edit" href="{{ url_for('edit_application', id=item.id) }}">View details</a>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+</div>
+
+<script>
+let draggedCard = null;
+document.querySelectorAll(".kanban-card").forEach(card => {
+    card.addEventListener("dragstart", () => {
+        draggedCard = card;
+        card.classList.add("dragging");
+    });
+    card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+        draggedCard = null;
+    });
+});
+document.querySelectorAll(".kanban-list").forEach(list => {
+    list.addEventListener("dragover", event => event.preventDefault());
+    list.addEventListener("drop", async event => {
+        event.preventDefault();
+        if (!draggedCard) return;
+        list.appendChild(draggedCard);
+        const response = await fetch(`/applications/${draggedCard.dataset.id}/status`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({status: list.dataset.status})
+        });
+        if (!response.ok) window.location.reload();
+    });
+});
+</script>
+{% endblock %}

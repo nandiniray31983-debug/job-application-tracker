@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Schedule</p>
+        <h1>Interview Calendar</h1>
+        <p>Review upcoming interviews and follow-up dates.</p>
+    </div>
+</div>
+
+<section class="calendar-layout">
+    <article class="schedule-card">
+        <div class="section-heading"><div><p class="eyebrow">Next meetings</p><h2>Upcoming interviews</h2></div></div>
+        {% if interviews %}
+        <div class="schedule-list">
+            {% for item in interviews %}
+            <div class="schedule-item">
+                <div class="schedule-date"><strong>{{ item.interview_date[-2:] }}</strong><span>{{ item.interview_date[:7] }}</span></div>
+                <div class="schedule-copy"><strong>{{ item.company }}</strong><p>{{ item.role }}</p></div>
+                <a href="{{ url_for('edit_application', id=item.id) }}" class="icon-button">›</a>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-reminder"><span>□</span><div><strong>No interviews scheduled</strong><p>Add an interview date to an application.</p></div></div>
+        {% endif %}
+    </article>
+    <article class="schedule-card">
+        <div class="section-heading"><div><p class="eyebrow">Action list</p><h2>Follow-up reminders</h2></div></div>
+        {% if reminders %}
+        <div class="schedule-list">
+            {% for item in reminders %}
+            <a class="schedule-item" href="{{ url_for('edit_application', id=item.id) }}">
+                <div class="schedule-date follow"><strong>{{ item.follow_up_date[-2:] }}</strong><span>{{ item.follow_up_date[:7] }}</span></div>
+                <div class="schedule-copy"><strong>{{ item.company }}</strong><p>{{ item.role }}</p></div>
+                <span class="reminder-badge {% if item.follow_up_date < today %}overdue{% else %}due-today{% endif %}">{% if item.follow_up_date < today %}Overdue{% else %}Scheduled{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-reminder"><span>✓</span><div><strong>No follow-ups</strong><p>Your follow-up list is clear.</p></div></div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Preferences</p>
+        <h1>Settings</h1>
+        <p>Personalize your tracking workspace.</p>
+    </div>
+</div>
+<section class="settings-card">
+    <div>
+        <strong>Appearance</strong>
+        <p>Choose how JobTrack looks on this device.</p>
+    </div>
+    <button type="button" class="btn btn-primary settings-theme">Switch theme</button>
+</section>
+<section class="settings-card">
+    <div>
+        <strong>Data export</strong>
+        <p>Download all applications as a CSV file.</p>
+    </div>
+    <a href="{{ url_for('export_applications') }}" class="btn btn-light export-action">Export CSV</a>
+</section>
+<script>
+document.querySelector(".settings-theme")?.addEventListener("click", () => {
+    document.querySelector(".theme-toggle")?.click();
+});
+</script>
+{% endblock %}

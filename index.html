@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Workspace overview</p>
+        <h1>Good to see you</h1>
+        <p>Here’s what’s happening with your applications.</p>
+    </div>
+    <div class="heading-date">{{ today }}</div>
+</div>
+
+<section class="stats-grid" aria-label="Application statistics">
+    <article class="stat-card stat-total">
+        <div class="stat-icon">▦</div>
+        <div><span>Total applications</span><strong>{{ total }}</strong></div>
+    </article>
+    <article class="stat-card stat-interview">
+        <div class="stat-icon">◎</div>
+        <div><span>Interviews</span><strong>{{ interview_scheduled }}</strong></div>
+    </article>
+    <article class="stat-card stat-selected">
+        <div class="stat-icon">✓</div>
+        <div><span>Offers received</span><strong>{{ stats['Selected'] }}</strong></div>
+    </article>
+    <article class="stat-card stat-rejected">
+        <div class="stat-icon">×</div>
+        <div><span>Rejected</span><strong>{{ stats['Rejected'] }}</strong></div>
+    </article>
+    <article class="stat-card stat-under-review">
+        <div class="stat-icon">%</div>
+        <div><span>Success rate</span><strong>{{ success_rate }}%</strong></div>
+    </article>
+    <article class="stat-card stat-applied">
+        <div class="stat-icon">＋</div>
+        <div><span>Under review</span><strong>{{ stats['Under Review'] }}</strong></div>
+    </article>
+</section>
+
+<section class="reminder-section">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">Stay on top of it</p>
+            <h2>Follow-up reminders</h2>
+        </div>
+        <span class="count-pill">{{ reminders|length }} due</span>
+    </div>
+    {% if reminders %}
+    <div class="reminder-list">
+        {% for item in reminders %}
+        <a class="reminder-item" href="{{ url_for('edit_application', id=item.id) }}">
+            <div class="company-avatar">{{ item.company[:1]|upper }}</div>
+            <div class="reminder-copy">
+                <strong>{{ item.company }}</strong>
+                <span>{{ item.role }}</span>
+            </div>
+            <span class="reminder-badge {% if item.follow_up_date < today %}overdue{% else %}due-today{% endif %}">
+                {% if item.follow_up_date < today %}Overdue{% else %}Due today{% endif %}
+            </span>
+            <span class="reminder-date">{{ item.follow_up_date }}</span>
+            <span class="reminder-arrow">›</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-reminder">
+        <span>✓</span>
+        <div><strong>You’re all caught up</strong><p>No follow-ups are due right now.</p></div>
+    </div>
+    {% endif %}
+</section>
+
+<section class="applications-section">
+    <div class="section-heading table-heading">
+        <div>
+            <p class="eyebrow">Your pipeline</p>
+            <h2>Applications</h2>
+        </div>
+        <div class="table-tools">
+            <input id="applicationSearch" type="search" placeholder="Search applications" aria-label="Search applications">
+            <select id="statusFilter" aria-label="Filter by status">
+                <option value="">All statuses</option>
+                {% for status in stats %}
+                <option value="{{ status }}">{{ status }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <div class="table-card">
+        <div class="table-responsive">
+        <table class="applications-table">
+            <thead>
+                <tr>
+                    <th>Company</th>
+                    <th>Role</th>
+                    <th>Applied</th>
+                    <th>Status</th>
+                    <th>Interview</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for item in applications %}
+                <tr data-status="{{ item.status }}" data-search="{{ item.company }} {{ item.role }} {{ item.location }}">
+                    <td>
+                        <div class="company-cell">
+                            <span class="company-avatar">{{ item.company[:1]|upper }}</span>
+                            <div><strong>{{ item.company }}</strong>{% if item.location %}<small>{{ item.location }}</small>{% endif %}</div>
+                        </div>
+                    </td>
+                    <td>{{ item.role }}</td>
+                    <td>{{ item.applied_date or '-' }}</td>
+                    <td><span class="status-badge status-{{ item.status|lower|replace(' ', '-') }}">{{ item.status }}</span></td>
+                    <td>{{ item.interview_date or '-' }}</td>
+                    <td>
+                        <div class="row-actions">
+                            <a class="icon-button" href="{{ url_for('edit_application', id=item.id) }}" title="Edit">✎</a>
+                            <form action="{{ url_for('delete_application', id=item.id) }}" method="POST" onsubmit="return confirm('Delete this application?')">
+                                <button type="submit" class="icon-button delete" title="Delete">⌫</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6">
+                        <div class="table-empty">
+                            <span>＋</span>
+                            <strong>No applications yet</strong>
+                            <p>Add your first application to start tracking.</p>
+                            <a href="{{ url_for('add_application') }}" class="btn btn-primary">Add application</a>
+                        </div>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</section>
+
+<script>
+const searchInput = document.getElementById("applicationSearch");
+const statusFilter = document.getElementById("statusFilter");
+function filterApplications() {
+    const query = searchInput.value.toLowerCase();
+    const status = statusFilter.value;
+    document.querySelectorAll(".applications-table tbody tr[data-status]").forEach(row => {
+        const matchesSearch = row.dataset.search.toLowerCase().includes(query);
+        const matchesStatus = !status || row.dataset.status === status;
+        row.style.display = matchesSearch && matchesStatus ? "" : "none";
+    });
+}
+searchInput?.addEventListener("input", filterApplications);
+statusFilter?.addEventListener("change", filterApplications);
+</script>
+{% endblock %}
